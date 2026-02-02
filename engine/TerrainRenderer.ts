@@ -119,10 +119,41 @@ export class TerrainRenderer {
 
   private async _generateTextures(): Promise<void> {
     const start = assetPerf.start('terrain:generate');
-    // Generate all biome textures in parallel at smaller size for fast start
     const allBiomes: Biome[] = ['GRASS', 'FOREST', 'MOUNTAIN', 'SEA', 'RIVER', 'SNOW', 'SHORE', 'SWAMP', 'LOWLAND', 'TOWN'];
-    await Promise.all(allBiomes.map(biome => this.generateBiome(biome, 64)));
-    console.log(`TerrainRenderer: ${allBiomes.length} textures in ${(performance.now() - (start || 0)).toFixed(0)}ms`);
+
+    // Try to load pre-baked textures first (fast path)
+    const loadPromises = allBiomes.map(async biome => {
+      const img = new Image();
+      img.src = `/assets/game/terrain/${biome.toLowerCase()}.webp`;
+      try {
+        await new Promise<void>((resolve, reject) => {
+          img.onload = () => resolve();
+          img.onerror = () => reject();
+          setTimeout(() => reject(), 500);
+        });
+        const canvas = document.createElement('canvas');
+        canvas.width = 64;
+        canvas.height = 64;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, 64, 64);
+          this.textureCache.set(biome, canvas);
+          return true;
+        }
+      } catch { /* fall through to generate */ }
+      return false;
+    });
+
+    const results = await Promise.all(loadPromises);
+    const loaded = results.filter(Boolean).length;
+
+    // Generate any missing textures
+    if (loaded < allBiomes.length) {
+      const missing = allBiomes.filter((_, i) => !results[i]);
+      await Promise.all(missing.map(biome => this.generateBiome(biome, 64)));
+    }
+
+    console.log(`TerrainRenderer: ${allBiomes.length} textures in ${(performance.now() - (start || 0)).toFixed(0)}ms (${loaded} cached)`);
     assetPerf.end('terrain:generate', start, { force: true });
   }
 

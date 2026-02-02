@@ -16,6 +16,7 @@ const ShopUI = lazy(() => import('./components/ShopUI').then(m => ({ default: m.
 const TestUI = lazy(() => import('./components/TestUI').then(m => ({ default: m.TestUI })));
 const Lobby = lazy(() => import('./components/Lobby').then(m => ({ default: m.Lobby })));
 const CharacterSelect = lazy(() => import('./components/CharacterSelect').then(m => ({ default: m.CharacterSelect })));
+const StatsOverlay = lazy(() => import('./components/StatsOverlay').then(m => ({ default: m.StatsOverlay })));
 
 // Suspense fallback component
 const LoadingFallback: React.FC = () => (
@@ -43,12 +44,33 @@ const App: React.FC = () => {
     }
   }, [engine]);
 
+  // Expose test helpers for automated testing (when perf=1 or test=true)
+  const testHelpersRef = useRef<{ startWithSelections?: (chars: string[]) => void }>({});
+  testHelpersRef.current.startWithSelections = (characterIds: string[]) => {
+    const selections = characterIds.map((charId, i) => ({
+      slotIndex: i,
+      characterId: charId,
+      controllerId: i >= 2 ? i : (i === 0 ? -1 : -2),
+      inputType: (i === 0 ? 'KEYBOARD_WASD' : i === 1 ? 'KEYBOARD_ARROWS' : 'GAMEPAD') as InputType,
+    }));
+    handleStartGame(selections);
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('perf') === '1' || params.get('test') === 'true') {
+      (window as unknown as { __TEST_HELPERS__?: typeof testHelpersRef.current }).__TEST_HELPERS__ = testHelpersRef.current;
+    }
+  }, []);
+
   const [gameState, setGameState] = useState<GameState>(GameState.MENU);
   const [drawState, setDrawState] = useState(engine.getDrawState());
   const [lobbySlots, setLobbySlots] = useState<LobbySlot[]>([createEmptySlot(), createEmptySlot(), createEmptySlot(), createEmptySlot()]);
   const [fps, setFps] = useState(60);
   const [preWarmed, setPreWarmed] = useState(false);
   const [loadProgress, setLoadProgress] = useState<LoadProgress>({ loaded: 0, total: 0, phase: 'critical', percent: 0 });
+  const [showStats, setShowStats] = useState(false);
   const frameTimesRef = useRef<number[]>([]);
   const lastFrameRef = useRef(performance.now());
 
@@ -56,8 +78,10 @@ const App: React.FC = () => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     const quality = params.get('quality');
+    const isPerf = params.get('perf') === '1' || params.get('test') === 'true';
     if (quality === 'low' || params.get('lowres') === '1') assetManager.setQuality('low');
     else if (quality === 'full') assetManager.setQuality('full');
+    else if (isPerf) assetManager.setQuality('full');
     else assetManager.setQuality('auto');
   }, []);
 
@@ -121,6 +145,10 @@ const App: React.FC = () => {
         } else if (gameState === GameState.PAUSED) {
           engine.resume();
         }
+      }
+      if (e.key === 'Tab' && (gameState === GameState.PLAYING || gameState === GameState.PAUSED)) {
+        e.preventDefault();
+        setShowStats(prev => !prev);
       }
     };
 
@@ -292,29 +320,73 @@ const App: React.FC = () => {
                 traders={drawState.traders}
                 playerPositions={drawState.playerPositions}
                 onRestart={handleRestart}
+                onPause={() => engine.pause()}
                 fps={fps}
               />
             )}
           </div>
 
+          {showStats && (gameState === GameState.PLAYING || gameState === GameState.PAUSED) && (
+            <Suspense fallback={<LoadingFallback />}>
+              <StatsOverlay
+                players={drawState.players}
+                score={drawState.score}
+                money={drawState.money}
+                fps={fps}
+              />
+            </Suspense>
+          )}
+
           {gameState === GameState.PAUSED && (
-            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-md">
-              <div className="text-center p-12 bg-black/80 border border-white/20 rounded-3xl shadow-[0_0_50px_rgba(255,255,255,0.1)] max-w-md w-full">
-                <h2 className="text-5xl font-orbitron font-bold text-white mb-2">PAUSED</h2>
-                <p className="text-white/40 mb-10 tracking-[0.3em] uppercase text-sm">Press ESC to resume</p>
-                <div className="space-y-4">
-                  <button
-                    onClick={handleResume}
-                    className="px-10 py-4 bg-white/10 border border-white/20 text-white rounded-full font-bold uppercase tracking-widest hover:bg-white/20 transition-colors w-full"
-                  >
-                    Resume
-                  </button>
-                  <button
-                    onClick={handleQuitToMenu}
-                    className="px-10 py-4 bg-red-900/50 border border-red-500/30 text-red-400 rounded-full font-bold uppercase tracking-widest hover:bg-red-900/70 transition-colors w-full"
-                  >
-                    Quit to Menu
-                  </button>
+            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-md p-8">
+              <div className="bg-black/90 border border-white/20 rounded-3xl shadow-[0_0_50px_rgba(255,255,255,0.1)] max-w-4xl w-full max-h-[90vh] overflow-auto">
+                <div className="text-center p-6 border-b border-white/10">
+                  <h2 className="text-4xl font-orbitron font-bold text-white mb-1">PAUSED</h2>
+                  <p className="text-white/40 tracking-[0.3em] uppercase text-xs">Press ESC or Start to resume</p>
+                </div>
+
+                <div className="p-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+                    {drawState.players.map((p, idx) => (
+                      <div key={idx} className="bg-white/5 border border-white/10 rounded-xl p-4">
+                        <div className="flex items-center justify-between mb-3">
+                          <span className="font-orbitron font-bold text-lg" style={{ color: p.color }}>Player {idx + 1}</span>
+                          <span className="text-yellow-400 text-sm">Lv.{p.level}</span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 text-sm mb-3">
+                          <div className="flex justify-between"><span className="text-white/50">HP</span><span className="text-green-400">{p.hp}/{p.maxHp}</span></div>
+                          <div className="flex justify-between"><span className="text-white/50">MP</span><span className="text-purple-400">{p.magic}/{p.maxMagic}</span></div>
+                          <div className="flex justify-between"><span className="text-white/50">DMG</span><span className="text-red-400">{p.damage}</span></div>
+                          <div className="flex justify-between"><span className="text-white/50">SPD</span><span className="text-blue-400">{p.speed.toFixed(1)}</span></div>
+                        </div>
+                        <div className="border-t border-white/10 pt-2">
+                          <div className="text-[10px] text-white/40 uppercase mb-1">Equipped Spells</div>
+                          <div className="flex gap-1">
+                            {p.equippedSpells.map((spellId, si) => (
+                              <div key={si} className="w-8 h-8 bg-black/40 rounded border border-white/10 flex items-center justify-center text-sm">
+                                {spellId ? '✨' : '—'}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex justify-center gap-4">
+                    <button
+                      onClick={handleResume}
+                      className="px-8 py-3 bg-green-600/80 border border-green-500/50 text-white rounded-full font-bold uppercase tracking-wider hover:bg-green-500 transition-colors"
+                    >
+                      Resume
+                    </button>
+                    <button
+                      onClick={handleQuitToMenu}
+                      className="px-8 py-3 bg-red-900/50 border border-red-500/30 text-red-400 rounded-full font-bold uppercase tracking-wider hover:bg-red-900/70 transition-colors"
+                    >
+                      Quit
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

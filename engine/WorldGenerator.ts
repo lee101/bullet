@@ -109,6 +109,8 @@ export class WorldGenerator {
   private spawnableCache: Vec2[] = [];
   private spawnableFillInProgress = false;
   private spawnableTarget = 0;
+  private shoreCache: Vec2[] = [];
+  private centerChunksGenerated = false;
 
   constructor(seed = Math.random() * 10000) {
     this.seed = seed;
@@ -274,12 +276,28 @@ export class WorldGenerator {
     return { x: 8600, y: 8600 };
   }
 
-  public prefillSpawnablePositions(count: number = 40): void {
+  public prefillSpawnablePositions(count: number = 40, immediate: boolean = false): void {
     this.spawnableTarget = Math.max(this.spawnableTarget, count);
-    if (this.spawnableFillInProgress) return;
-    if (typeof performance === 'undefined') {
+    if (this.spawnableFillInProgress && !immediate) return;
+
+    // Pre-generate center chunks first for fast biome lookups
+    if (!this.centerChunksGenerated) {
+      for (let cx = 11; cx <= 14; cx++) {
+        for (let cy = 11; cy <= 14; cy++) {
+          this.getChunk(cx, cy);
+        }
+      }
+      this.centerChunksGenerated = true;
+    }
+
+    // For immediate mode (during preWarm), fill synchronously
+    if (immediate || typeof performance === 'undefined') {
       while (this.spawnableCache.length < this.spawnableTarget) {
         this.spawnableCache.push(this.generateSpawnablePosition());
+      }
+      // Also pre-fill shore positions
+      if (this.shoreCache.length < 20) {
+        this.prefillShorePositions(20);
       }
       this.spawnableFillInProgress = false;
       return;
@@ -317,6 +335,16 @@ export class WorldGenerator {
     schedule(fill);
   }
 
+  private prefillShorePositions(count: number): void {
+    for (let i = 0; i < count * 30 && this.shoreCache.length < count; i++) {
+      const x = 500 + this.shoreRng.next() * 15000;
+      const y = 500 + this.shoreRng.next() * 15000;
+      if (this.getBiomeAt(x, y) === 'SHORE') {
+        this.shoreCache.push({ x, y });
+      }
+    }
+  }
+
   public getBiomeAt(worldX: number, worldY: number): Biome {
     const cx = Math.floor(worldX / CHUNK_WORLD_SIZE);
     const cy = Math.floor(worldY / CHUNK_WORLD_SIZE);
@@ -345,6 +373,14 @@ export class WorldGenerator {
   }
 
   public getRandomShorePosition(maxAttempts: number = 8): Vec2 | null {
+    // Use cache if available
+    if (this.shoreCache.length > 0) {
+      const pos = this.shoreCache.pop()!;
+      if (this.shoreCache.length < 5) {
+        this.prefillShorePositions(15);
+      }
+      return pos;
+    }
     for (let i = 0; i < maxAttempts; i++) {
       const x = 500 + this.shoreRng.next() * 15000;
       const y = 500 + this.shoreRng.next() * 15000;

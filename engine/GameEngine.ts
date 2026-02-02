@@ -94,13 +94,13 @@ const STARTUP_TOTALS = {
   pickups: 80,
 };
 const STARTUP_INITIAL = {
-  horseHerds: 1,
-  chariots: 1,
+  horseHerds: 0,
+  chariots: 0,
   dragons: 0,
   boats: 0,
-  traders: 1,
-  idleEnemies: 10,
-  pickups: 10,
+  traders: 0,
+  idleEnemies: 5,
+  pickups: 5,
 };
 
 const BOSS_KILL_MASKS: Record<string, number> = {
@@ -266,6 +266,27 @@ export class GameEngine {
     return this.getPassiveId(playerIdx) === passiveId;
   }
 
+  private getAttackColor(playerIdx: number): string {
+    const p = this.players[playerIdx];
+    if (!p) return '#ffffff';
+    const id = p.characterId;
+    if (id.includes('fire') || id === 'phoenix' || id === 'demon') return '#ff6622';
+    if (id.includes('ice') || id.includes('water')) return '#44ccff';
+    if (id.includes('storm') || id.includes('lightning')) return '#ffee44';
+    if (id.includes('shadow') || id === 'void_walker') return '#8844cc';
+    if (id.includes('necro') || id === 'lich' || id === 'skeleton') return '#bb66ff';
+    if (id.includes('blood') || id === 'vampire') return '#cc2244';
+    if (id === 'samurai' || id === 'arcane_samurai' || id === 'blade_dancer') return '#88ccff';
+    if (id === 'ninja' || id.includes('ninja')) return '#666688';
+    if (id === 'paladin' || id.includes('paladin') || id === 'angel') return '#ffdd88';
+    if (id.includes('druid') || id === 'wild_druid') return '#66cc44';
+    if (id === 'werewolf' || id === 'minotaur') return '#aa6633';
+    if (id === 'dragon_knight' || id === 'titan') return '#ff8844';
+    if (id === 'golem') return '#888866';
+    if (id === 'chicken') return '#ffaa22';
+    return '#ffffff';
+  }
+
   public async reset(): Promise<void> {
     // Wait for shadow world if being prepared
     if (this.shadowPromise && !this.shadowReady) {
@@ -354,14 +375,21 @@ export class GameEngine {
   // Pre-warm the engine while in menu for faster game start
   public async preWarm() {
     const start = performance.now();
-    // Load assets and terrain in parallel for faster start
-    await Promise.all([
-      assetManager.loadCore(),
-      terrainRenderer.load()
-    ]);
-    console.log(`Assets+terrain: ${(performance.now() - start).toFixed(0)}ms`);
-    // Pre-compute spawnable positions to warm caches
-    this.world.prefillSpawnablePositions(30);
+    // Schedule spawnable position prefill on idle to avoid blocking startup
+    this.world.prefillSpawnablePositions(40);
+    // Load core assets first; defer terrain generation to idle
+    await assetManager.loadCore();
+    console.log(`Assets: ${(performance.now() - start).toFixed(0)}ms`);
+    if (typeof window !== 'undefined') {
+      const schedule = (cb: () => void) => {
+        if ('requestIdleCallback' in window) {
+          requestIdleCallback(cb, { timeout: 1000 });
+        } else {
+          setTimeout(cb, 0);
+        }
+      };
+      schedule(() => { terrainRenderer.load(); });
+    }
     // Pre-build shadow world for instant first start
     this.prepareNextWorld();
     console.log(`Engine pre-warmed: ${(performance.now() - start).toFixed(0)}ms total`);
@@ -379,6 +407,10 @@ export class GameEngine {
   }
 
   public startWithCharacters(selections: { slotIndex: number; characterId: string; controllerId: number; inputType: InputType }[]) {
+    if (!selections.length) {
+      console.error('startWithCharacters: no selections');
+      return;
+    }
     const startTime = enginePerf.start('startWithCharacters');
     const spawn = this.world.getSpawnablePosition();
     const count = Math.max(1, Math.min(4, selections.length));
@@ -727,9 +759,9 @@ export class GameEngine {
     for (let i = 0; i < remaining.dragons; i++) this.queueStartupTask(() => this.spawnDragon());
     for (let i = 0; i < remaining.boats; i++) this.queueStartupTask(() => this.spawnBoat());
 
-    this.queueBatchedSpawns(remaining.traders, 1, (count) => this.spawnTraders(count));
-    this.queueBatchedSpawns(remaining.idleEnemies, 5, (count) => this.spawnIdleEnemies(count));
-    this.queueBatchedSpawns(remaining.pickups, 10, (count) => this.spawnWorldPickups(count));
+    this.queueBatchedSpawns(remaining.traders, 2, (count) => this.spawnTraders(count));
+    this.queueBatchedSpawns(remaining.idleEnemies, 10, (count) => this.spawnIdleEnemies(count));
+    this.queueBatchedSpawns(remaining.pickups, 20, (count) => this.spawnWorldPickups(count));
 
     const numCastles = 4 + Math.floor(Math.random() * 3);
     const numAllyCastles = 2 + Math.floor(Math.random() * 2);
@@ -740,7 +772,7 @@ export class GameEngine {
   private processStartupQueue() {
     if (!this.startupQueueActive || this.startupQueue.length === 0) return;
     const start = performance.now();
-    const budget = this.startupQueueFrames < 20 ? 6 : 3;
+    const budget = this.startupQueueFrames < 30 ? 8 : 4;
     while (this.startupQueue.length > 0 && (performance.now() - start) < budget) {
       const task = this.startupQueue.shift();
       if (task) task();
@@ -1346,7 +1378,7 @@ export class GameEngine {
     }
 
     if (hit) {
-      this.createSlash(pos, ang, 60, '#ffffff');
+      this.createSlash(pos, ang, 60, this.getAttackColor(playerIdx));
       if (this.hasPassive(playerIdx, 'beastial')) state.beastialChargeTimer = 0;
     }
   }

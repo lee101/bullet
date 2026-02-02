@@ -9,6 +9,7 @@ interface HUDProps {
   score: number;
   money: number;
   onRestart: () => void;
+  onPause?: () => void;
   traders?: WanderingTrader[];
   town?: TownState;
   playerPositions?: Vec2[];
@@ -79,7 +80,7 @@ const CompactPanel: React.FC<{ p: PlayerStats, index: number }> = ({ p, index })
     );
 };
 
-export const HUD: React.FC<HUDProps> = ({ players, score, money, town, traders, playerPositions, fps }) => {
+export const HUD: React.FC<HUDProps> = ({ players, score, money, town, traders, playerPositions, fps, onPause }) => {
   const [showTooltip, setShowTooltip] = useState(false);
   const [volume, setVolume] = useState(audioManager.getVolume());
   const [muted, setMuted] = useState(false);
@@ -147,6 +148,16 @@ export const HUD: React.FC<HUDProps> = ({ players, score, money, town, traders, 
       </div>
 
       <div className="fixed bottom-4 right-4 pointer-events-auto flex items-center gap-2 bg-black/60 backdrop-blur-md border border-white/10 rounded-full px-3 py-1.5">
+        {onPause && (
+          <button
+            onClick={onPause}
+            className="text-white/70 hover:text-white transition-colors text-sm px-2"
+            title="Pause (ESC)"
+          >
+            ⏸
+          </button>
+        )}
+        <div className="w-px h-4 bg-white/20" />
         <button
           onClick={toggleMute}
           className="text-white/70 hover:text-white transition-colors text-sm"

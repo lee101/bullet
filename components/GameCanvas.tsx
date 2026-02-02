@@ -452,43 +452,31 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({ engine }) => {
             ally.pos.y < viewTop - 20 || ally.pos.y > viewBottom + 20) return;
 
         const size = ally.type === 'KNIGHT' ? 18 : ally.type === 'MAGE' ? 14 : ally.type === 'SKELETON' ? 16 : 15;
+        const spriteSize = size * 2.5;
+        const allyImg = assetManager.getAlly(ally.type);
 
-        // Body
-        ctx.fillStyle = ally.color;
-        ctx.beginPath();
-        ctx.arc(ally.pos.x, ally.pos.y, size, 0, Math.PI * 2);
-        ctx.fill();
+        // Blue ally glow
+        ctx.save();
+        ctx.shadowColor = '#4dc3ff';
+        ctx.shadowBlur = 12;
 
-        // Direction indicator
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(
-          ally.pos.x + Math.cos(ally.angle) * size * 0.6,
-          ally.pos.y + Math.sin(ally.angle) * size * 0.6,
-          4, 0, Math.PI * 2
-        );
-        ctx.fill();
+        if (!drawImage(allyImg, ally.pos.x, ally.pos.y, spriteSize, ally.angle)) {
+          ctx.fillStyle = ally.color;
+          ctx.beginPath();
+          ctx.arc(ally.pos.x, ally.pos.y, size, 0, Math.PI * 2);
+          ctx.fill();
 
-        // Type indicator
-        if (ally.type === 'KNIGHT') {
-          ctx.strokeStyle = '#ffd700';
-          ctx.lineWidth = 2;
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = '#ffffff';
           ctx.beginPath();
-          ctx.arc(ally.pos.x, ally.pos.y, size + 3, 0, Math.PI * 2);
-          ctx.stroke();
-        } else if (ally.type === 'MAGE') {
-          ctx.strokeStyle = '#cc33ff';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(ally.pos.x, ally.pos.y, size + 2, 0, Math.PI * 2);
-          ctx.stroke();
-        } else if (ally.type === 'SKELETON') {
-          ctx.strokeStyle = '#888';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(ally.pos.x, ally.pos.y, size + 2, 0, Math.PI * 2);
-          ctx.stroke();
+          ctx.arc(
+            ally.pos.x + Math.cos(ally.angle) * size * 0.6,
+            ally.pos.y + Math.sin(ally.angle) * size * 0.6,
+            4, 0, Math.PI * 2
+          );
+          ctx.fill();
         }
+        ctx.restore();
 
         // HP bar
         const hpPct = ally.hp / ally.maxHp;

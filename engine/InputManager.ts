@@ -353,6 +353,35 @@ export class InputManager {
     return false;
   }
 
+  // D-pad spell selection (returns -1 for left/up, +1 for right/down, 0 for none)
+  public getDPadSpellChange(playerIndex: number): number {
+    const gp = this.getGamepadForPlayer(playerIndex);
+    if (gp) {
+      // D-pad left/right to cycle spells
+      if (gp.buttons[14]?.pressed) return -1; // Left
+      if (gp.buttons[15]?.pressed) return 1;  // Right
+    }
+    // Keyboard: [ and ] for WASD, , and . for arrows
+    const scheme = this.getKeyboardScheme(playerIndex);
+    if (scheme === 'WASD') {
+      if (this.keys.has('BracketLeft')) return -1;
+      if (this.keys.has('BracketRight')) return 1;
+    }
+    if (scheme === 'ARROWS') {
+      if (this.keys.has('Comma')) return -1;
+      if (this.keys.has('Period')) return 1;
+    }
+    return 0;
+  }
+
+  public isPausePressed(playerIndex: number): boolean {
+    // Start button (button 9) or Escape
+    if (this.keys.has('Escape')) return true;
+    const gp = this.getGamepadForPlayer(playerIndex);
+    if (gp) return gp.buttons[9]?.pressed || false;
+    return false;
+  }
+
   public getRightStick(playerIndex: number): { x: number; y: number } {
     const gp = this.getGamepadForPlayer(playerIndex);
     if (gp) {

@@ -19,7 +19,7 @@ if (!FAL_KEY) {
 }
 
 const PROJECT_DIR = join(import.meta.dir, '..');
-const ASSETS_DIR = join(PROJECT_DIR, 'assets/game');
+const ASSETS_DIR = join(PROJECT_DIR, 'public/assets/game');
 
 interface Asset {
   name: string;
@@ -223,6 +223,33 @@ const ENEMIES: Asset[] = [
   { name: 'guard', prompt: 'heavy guard enemy, elite fortress defender, tower shield and spear' },
   { name: 'wolf', prompt: 'brown wild wolf, fierce hunting wolf, forest predator, snarling' },
   { name: 'boss-drake', prompt: 'massive red dragon boss, fire breathing drake, giant wings, terrifying' },
+  { name: 'dragon-enemy', prompt: 'red dragon warrior, fierce winged drake, fire creature, attack stance' },
+  { name: 'dragon-boss', prompt: 'massive crimson dragon lord, ancient wyrm boss, giant red scales, fearsome' },
+  { name: 'harpy', prompt: 'dark red harpy creature, flying bird woman, sharp talons, winged predator' },
+  { name: 'brute', prompt: 'massive red brute monster, hulking melee creature, muscular beast, heavy fists' },
+  { name: 'ravager', prompt: 'crimson ravager beast, aggressive melee creature, razor claws, feral' },
+  { name: 'berserker', prompt: 'red berserker warrior, rage-filled fighter, glowing red aura, dual axes' },
+  { name: 'juggernaut', prompt: 'dark red juggernaut, massive armored golem, unstoppable titan, huge' },
+  { name: 'lurker', prompt: 'dark crimson lurker, shadowy stalker creature, ambush predator, creeping' },
+  { name: 'bomber', prompt: 'red bomber creature, explosive enemy, glowing fuse body, volatile' },
+  { name: 'splitter', prompt: 'dark red splitter slime, dividing creature, splits when hit, amorphous' },
+  { name: 'shielder', prompt: 'red shielder enemy, protective aura creature, shield generator, guardian' },
+  { name: 'healer', prompt: 'dark red healer creature, enemy medic, healing aura, restoration magic' },
+  { name: 'charger', prompt: 'red charging beast, rushing bull creature, horned ram, stampede' },
+  { name: 'phaser', prompt: 'dark purple phaser, teleporting ghost enemy, blink creature, ethereal' },
+  { name: 'spinner', prompt: 'red spinner enemy, rotating blade creature, whirlwind attacker, spinning' },
+  { name: 'necro', prompt: 'dark red necromancer, undead summoner, skull staff, death magic' },
+  { name: 'swarm-queen', prompt: 'crimson swarm queen, insect matriarch, spawns minions, large bug' },
+  { name: 'mirror', prompt: 'dark red mirror entity, reflective creature, projectile deflector, crystal' },
+  { name: 'mage', prompt: 'dark red enemy mage, hostile spellcaster, arcane robe, magic staff' },
+];
+
+const ALLIES: Asset[] = [
+  { name: 'soldier', prompt: 'blue armored soldier ally, friendly warrior, sword and shield, guardian' },
+  { name: 'archer', prompt: 'cyan archer ally, blue hooded ranger, bow and arrow, support unit' },
+  { name: 'mage', prompt: 'teal mage ally, friendly spellcaster, blue robes, magic staff' },
+  { name: 'knight', prompt: 'blue knight ally, heavy armored paladin, holy warrior, sword' },
+  { name: 'skeleton', prompt: 'gray skeleton ally, summoned undead warrior, bone soldier, loyal' },
 ];
 
 const MOUNTS: Asset[] = [
@@ -264,6 +291,20 @@ const EFFECTS: Asset[] = [
   { name: 'nova', prompt: 'cyan magical nova, expanding ring burst, spell wave' },
 ];
 
+const ATTACKS: Asset[] = [
+  { name: 'slash-sword', prompt: 'white sword slash arc, blade swing trail, weapon swipe effect' },
+  { name: 'slash-fire', prompt: 'orange fire sword slash, flaming blade swing, burning weapon trail' },
+  { name: 'slash-ice', prompt: 'cyan ice slash arc, frozen blade swing, frost weapon trail' },
+  { name: 'slash-lightning', prompt: 'yellow lightning slash, electric blade arc, thunder weapon swing' },
+  { name: 'slash-shadow', prompt: 'purple dark slash, shadow blade arc, void weapon trail' },
+  { name: 'slash-holy', prompt: 'golden holy slash, divine blade arc, radiant weapon swing' },
+  { name: 'slash-blood', prompt: 'crimson blood slash, red blade arc, vampiric weapon trail' },
+  { name: 'slash-nature', prompt: 'green nature slash, leaf blade arc, druid weapon swing' },
+  { name: 'claw-swipe', prompt: 'brown beast claw swipe, feral slash marks, animal attack' },
+  { name: 'magic-burst', prompt: 'purple magic burst, arcane explosion, spell impact' },
+  { name: 'ghost-attack', prompt: 'purple ethereal ghost attack, spectral slash, spirit strike' },
+];
+
 // ============================================================================
 // MAIN
 // ============================================================================
@@ -274,12 +315,14 @@ async function main(): Promise<void> {
 
   const categories: Record<string, Asset[]> = {
     enemies: ENEMIES,
+    allies: ALLIES,
     mounts: MOUNTS,
     players: PLAYER,
     npcs: NPCS,
     projectiles: PROJECTILES,
     items: ITEMS,
     effects: EFFECTS,
+    attacks: ATTACKS,
   };
 
   const specific = process.argv[2];

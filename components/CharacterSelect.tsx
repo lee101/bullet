@@ -23,9 +23,12 @@ export const CharacterSelect: React.FC<CharacterSelectProps> = ({ slots, onSelec
   const joinedSlots = slots.map((s, i) => ({ ...s, slotIndex: i })).filter(s => s.joined);
   const [selections, setSelections] = useState<PlayerSelection[]>(joinedSlots.map(() => ({ selectedIndex: 0, ready: false, characterId: null })));
   const [navCooldowns, setNavCooldowns] = useState<number[]>(joinedSlots.map(() => 0));
+  const gridRefs = useRef<(HTMLDivElement | null)[][]>(joinedSlots.map(() => []));
 
-  const columns = 7;
-  const allReady = selections.every(s => s.ready);
+  const viewWidth = 100 / Math.max(1, joinedSlots.length);
+  // More columns for better fit - aim for ~5 rows max to avoid scrolling
+  const columns = Math.min(8, Math.max(4, Math.ceil(Math.sqrt(ALL_CHARACTERS.length * (viewWidth / 50)))));
+  const allReady = selections.length > 0 && selections.every(s => s.ready);
 
   const isCharacterTaken = useCallback((charId: string, excludePlayer: number): boolean => {
     return selections.some((s, i) => i !== excludePlayer && s.characterId === charId);
@@ -44,12 +47,17 @@ export const CharacterSelect: React.FC<CharacterSelectProps> = ({ slots, onSelec
       if (newCol >= columns) newCol = 0;
       if (newRow < 0) newRow = Math.floor((ALL_CHARACTERS.length - 1) / columns);
       if (newRow * columns + newCol >= ALL_CHARACTERS.length) newRow = 0;
-      newSel[playerIndex] = { ...newSel[playerIndex], selectedIndex: newRow * columns + newCol };
+      const newIndex = newRow * columns + newCol;
+      newSel[playerIndex] = { ...newSel[playerIndex], selectedIndex: newIndex };
+      // Scroll selected tile into view
+      setTimeout(() => {
+        gridRefs.current[playerIndex]?.[newIndex]?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 0);
       return newSel;
     });
     setNavCooldowns(prev => {
       const n = [...prev];
-      n[playerIndex] = 8;
+      n[playerIndex] = 12; // Increased cooldown for better control
       return n;
     });
   }, [navCooldowns, columns]);
@@ -134,8 +142,9 @@ export const CharacterSelect: React.FC<CharacterSelectProps> = ({ slots, onSelec
         if (!selections[pi].ready) {
           const lx = gp.axes[0] ?? 0;
           const ly = gp.axes[1] ?? 0;
-          if (Math.abs(lx) > 0.5) handleNavigation(pi, lx > 0 ? 1 : -1, 0);
-          if (Math.abs(ly) > 0.5) handleNavigation(pi, 0, ly > 0 ? 1 : -1);
+          // Higher deadzone (0.7) for more precise single-step navigation
+          if (Math.abs(lx) > 0.7) handleNavigation(pi, lx > 0 ? 1 : -1, 0);
+          if (Math.abs(ly) > 0.7) handleNavigation(pi, 0, ly > 0 ? 1 : -1);
           const dpadUp = gp.buttons[12]?.pressed;
           const dpadDown = gp.buttons[13]?.pressed;
           const dpadLeft = gp.buttons[14]?.pressed;
@@ -177,10 +186,9 @@ export const CharacterSelect: React.FC<CharacterSelectProps> = ({ slots, onSelec
         const char = currentChars[pi];
         const isUnlocked = unlockedIds.includes(char.id);
         const isTaken = isCharacterTaken(char.id, pi);
-        const viewWidth = 100 / joinedSlots.length;
 
         return (
-          <div key={slot.slotIndex} className="flex flex-col h-full p-4" style={{ width: `${viewWidth}%`, borderRight: pi < joinedSlots.length - 1 ? '2px solid #333' : 'none' }}>
+          <div key={slot.slotIndex} className="flex flex-col h-full p-2" style={{ width: `${viewWidth}%`, borderRight: pi < joinedSlots.length - 1 ? '2px solid #333' : 'none' }}>
             <div className="text-center mb-2">
               <span className="text-lg font-bold uppercase tracking-wider" style={{ color: PLAYER_COLORS[slot.slotIndex] }}>
                 Player {slot.slotIndex + 1}
@@ -188,9 +196,9 @@ export const CharacterSelect: React.FC<CharacterSelectProps> = ({ slots, onSelec
               {sel.ready && <span className="ml-2 text-green-400 font-bold">READY</span>}
             </div>
 
-            <div className="flex-1 flex gap-4 min-h-0">
-              <div className="flex-1 overflow-y-auto pr-2">
-                <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(columns, Math.max(3, Math.floor(viewWidth / 15)))}, 1fr)` }}>
+            <div className="flex-1 flex gap-3 min-h-0">
+              <div className="flex-1 overflow-y-auto pr-1">
+                <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
                   {ALL_CHARACTERS.map((c, ci) => {
                     const unlocked = unlockedIds.includes(c.id);
                     const taken = isCharacterTaken(c.id, pi);
@@ -200,7 +208,8 @@ export const CharacterSelect: React.FC<CharacterSelectProps> = ({ slots, onSelec
                     return (
                       <div
                         key={c.id}
-                        className={`aspect-square rounded-lg border-2 flex items-center justify-center text-xs font-bold uppercase transition-all cursor-pointer relative overflow-hidden ${
+                        ref={el => { gridRefs.current[pi] = gridRefs.current[pi] || []; gridRefs.current[pi][ci] = el; }}
+                        className={`aspect-square rounded border-2 flex items-center justify-center text-xs font-bold uppercase transition-all cursor-pointer relative overflow-hidden ${
                           confirmed ? 'border-green-400 bg-green-400/20 shadow-[0_0_20px_rgba(74,222,128,0.5)]' :
                           selected ? 'border-yellow-400 bg-yellow-400/20 scale-110 shadow-[0_0_15px_rgba(250,204,21,0.4)] z-10' :
                           taken ? 'border-red-500/50 bg-red-500/10 opacity-40 grayscale' :
@@ -240,7 +249,7 @@ export const CharacterSelect: React.FC<CharacterSelectProps> = ({ slots, onSelec
                 </div>
               </div>
 
-              <div className="w-56 flex-shrink-0 bg-gradient-to-b from-white/10 to-white/5 rounded-xl p-4 flex flex-col border border-white/10">
+              <div className="w-48 flex-shrink-0 bg-gradient-to-b from-white/10 to-white/5 rounded-lg p-3 flex flex-col border border-white/10">
                 {/* Large character portrait */}
                 <div className="relative w-full aspect-[3/4] mb-3 rounded-lg overflow-hidden bg-gradient-to-b from-black/40 to-black/60">
                   <CharacterPortrait characterId={char.id} />

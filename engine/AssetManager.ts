@@ -8,10 +8,11 @@ import { assetPerf } from './perf';
 const ASSET_ROOT = '/assets';
 const LOW_ASSET_ROOT = '/assets-low';
 
-export type AssetCategory = 'enemies' | 'mounts' | 'players' | 'npcs' | 'projectiles' | 'items' | 'effects' | 'terrain' | 'decor' | 'characters';
+export type AssetCategory = 'enemies' | 'allies' | 'mounts' | 'players' | 'npcs' | 'projectiles' | 'items' | 'effects' | 'terrain' | 'decor' | 'characters';
 
 export interface LoadedAssets {
   enemies: Record<string, HTMLImageElement>;
+  allies: Record<string, HTMLImageElement>;
   mounts: Record<string, HTMLImageElement>;
   players: Record<string, HTMLImageElement>;
   npcs: Record<string, HTMLImageElement>;
@@ -54,7 +55,10 @@ const CRITICAL_ASSETS = {
 
 // Gameplay assets loaded second (needed for full game experience)
 const GAMEPLAY_ASSETS = {
-  enemies: ['elite', 'ghost', 'stalker', 'serpent', 'deer', 'sentry', 'patrol', 'guard', 'wolf', 'boss-drake'],
+  enemies: ['elite', 'ghost', 'stalker', 'serpent', 'deer', 'sentry', 'patrol', 'guard', 'wolf', 'boss-drake',
+    'dragon-enemy', 'dragon-boss', 'harpy', 'brute', 'ravager', 'berserker', 'juggernaut', 'lurker',
+    'bomber', 'splitter', 'shielder', 'healer', 'charger', 'phaser', 'spinner', 'necro', 'swarm-queen', 'mirror', 'mage'],
+  allies: ['soldier', 'archer', 'mage', 'knight', 'skeleton', 'ghost'],
   mounts: ['horse', 'chariot', 'dragon', 'boat'],
   npcs: ['trader', 'town'],
   projectiles: ['bullet-magic', 'bullet-lightning', 'bullet-poison'],
@@ -73,6 +77,7 @@ const UI_ASSETS = {
 class AssetManager {
   private assets: LoadedAssets = {
     enemies: {},
+    allies: {},
     mounts: {},
     players: {},
     npcs: {},
@@ -313,7 +318,6 @@ class AssetManager {
 
   private async _loadPhase(manifest: Record<string, string[]>, phase: LoadProgress['phase']): Promise<void> {
     const phaseStart = assetPerf.start(`assets:${phase}`);
-    const batchSize = 20; // Load 20 assets at a time for faster loading
     const tasks: { category: string; name: string; src: string; fallbackSrc?: string | null }[] = [];
     const paths = this.getAssetPaths();
 
@@ -338,24 +342,18 @@ class AssetManager {
       }
     }
 
-    // Process in batches
-    for (let i = 0; i < tasks.length; i += batchSize) {
-      const batch = tasks.slice(i, i + batchSize);
-      await Promise.all(batch.map(async ({ category, name, src, fallbackSrc }) => {
-        let img = await this.loadWithFallback(src, fallbackSrc);
-
-        // Fallback for terrain
-        if (img.width === 0 && category === 'terrain') {
-          const altSrc = `${paths.generated}/terrain_${name}.webp`;
-          const altFallback = paths.fallbackGenerated ? `${paths.fallbackGenerated}/terrain_${name}.webp` : null;
-          img = await this.loadWithFallback(altSrc, altFallback);
-        }
-
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (this.assets as any)[category][name] = img;
-      }));
-      this._reportProgress(phase);
-    }
+    // Load ALL assets in parallel - browser handles connection pooling
+    await Promise.all(tasks.map(async ({ category, name, src, fallbackSrc }) => {
+      let img = await this.loadWithFallback(src, fallbackSrc);
+      if (img.width === 0 && category === 'terrain') {
+        const altSrc = `${paths.generated}/terrain_${name}.webp`;
+        const altFallback = paths.fallbackGenerated ? `${paths.fallbackGenerated}/terrain_${name}.webp` : null;
+        img = await this.loadWithFallback(altSrc, altFallback);
+      }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (this.assets as any)[category][name] = img;
+    }));
+    this._reportProgress(phase);
     assetPerf.end(`assets:${phase}`, phaseStart, { force: true });
   }
 
@@ -380,38 +378,29 @@ class AssetManager {
 
   private async _loadUIAssets(): Promise<void> {
     const uiStart = assetPerf.start('assets:ui');
-    // Load decor and cities
-    await this._loadPhase({ decor: UI_ASSETS.decor, cities: UI_ASSETS.cities }, 'ui');
     const paths = this.getAssetPaths();
     const basePath = paths.generated;
     const fallbackPath = paths.fallbackGenerated;
 
-    // Load character assets in batches
-    const batchSize = 15;
-    for (let i = 0; i < UI_ASSETS.characters.length; i += batchSize) {
-      const batch = UI_ASSETS.characters.slice(i, i + batchSize);
-      await Promise.all(batch.flatMap(charId => [
+    // Load decor, cities, and ALL character assets in parallel
+    await Promise.all([
+      this._loadPhase({ decor: UI_ASSETS.decor, cities: UI_ASSETS.cities }, 'ui'),
+      ...UI_ASSETS.characters.flatMap(charId => [
         this.loadWithFallback(
           `${basePath}/char_${charId}_portrait.webp`,
           fallbackPath ? `${fallbackPath}/char_${charId}_portrait.webp` : null
-        ).then(img => {
-          this.assets.characters.portraits[charId] = img;
-        }),
+        ).then(img => { this.assets.characters.portraits[charId] = img; }),
         this.loadWithFallback(
           `${basePath}/char_${charId}_sprite.webp`,
           fallbackPath ? `${fallbackPath}/char_${charId}_sprite.webp` : null
-        ).then(img => {
-          this.assets.characters.sprites[charId] = img;
-        }),
+        ).then(img => { this.assets.characters.sprites[charId] = img; }),
         this.loadWithFallback(
           `${basePath}/char_${charId}_icon.webp`,
           fallbackPath ? `${fallbackPath}/char_${charId}_icon.webp` : null
-        ).then(img => {
-          this.assets.characters.icons[charId] = img;
-        })
-      ]));
-      this._reportProgress('ui');
-    }
+        ).then(img => { this.assets.characters.icons[charId] = img; })
+      ])
+    ]);
+    this._reportProgress('ui');
     assetPerf.end('assets:ui', uiStart, { force: true });
   }
 
@@ -441,9 +430,41 @@ class AssetManager {
       GUARD: 'guard',
       WOLF: 'wolf',
       BOSS_DRAKE: 'boss-drake',
+      DRAGON_ENEMY: 'dragon-enemy',
+      DRAGON_BOSS: 'dragon-boss',
+      HARPY: 'harpy',
+      BRUTE: 'brute',
+      RAVAGER: 'ravager',
+      BERSERKER: 'berserker',
+      JUGGERNAUT: 'juggernaut',
+      LURKER: 'lurker',
+      BOMBER: 'bomber',
+      SPLITTER: 'splitter',
+      SHIELDER: 'shielder',
+      HEALER: 'healer',
+      CHARGER: 'charger',
+      PHASER: 'phaser',
+      SPINNER: 'spinner',
+      NECRO: 'necro',
+      SWARM_QUEEN: 'swarm-queen',
+      MIRROR: 'mirror',
+      MAGE: 'mage',
     };
     const assetName = typeMap[type];
     return assetName ? this.assets.enemies[assetName] || null : null;
+  }
+
+  getAlly(type: string): HTMLImageElement | null {
+    const typeMap: Record<string, string> = {
+      SOLDIER: 'soldier',
+      ARCHER: 'archer',
+      MAGE: 'mage',
+      KNIGHT: 'knight',
+      SKELETON: 'skeleton',
+      GHOST: 'ghost',
+    };
+    const assetName = typeMap[type];
+    return assetName ? this.assets.allies[assetName] || null : null;
   }
 
   getMount(type: string): HTMLImageElement | null {
